@@ -265,9 +265,10 @@ def parse_node_cs(filepath):
 
     guid = extract_guid_from_text(text)
 
-    # ------ 提取选项数量 ------
+    # ------ 提取选项数量 ------ 并提取 Behavior 值
     options = []
     option_count = 0
+    behavior_values = []
 
     # 查找 EventOptions 数组
     array_match = re.search(
@@ -277,6 +278,14 @@ def parse_node_cs(filepath):
     if array_match:
         # 统计大括号内的 new TaiwuEventOption 个数
         option_count = len(re.findall(r'new\s+TaiwuEventOption', array_match.group(1)))
+        # 提取每个选项的 Behavior 值
+        opt_blocks = re.finditer(
+            r'new\s+TaiwuEventOption\s*\{([^}]+?)\}',
+            array_match.group(1), re.DOTALL
+        )
+        for ob in opt_blocks:
+            bm = re.search(r'Behavior\s*=\s*(\d+)', ob.group(1))
+            behavior_values.append(int(bm.group(1)) if bm else 0)
 
     # 如果没有找到标准数组，尝试找 new TaiwuEventOption[] { ... }
     if option_count == 0:
@@ -291,7 +300,8 @@ def parse_node_cs(filepath):
         # 找 OnOptionXSelect() 方法
         method_body = extract_method_body(text, f'OnOption{idx}Select')
         if method_body is None:
-            options.append((idx, None, False, None, []))
+            options.append((idx, None, False, None, [],
+                             behavior_values[idx - 1] if idx - 1 < len(behavior_values) else 0, False))
             continue
 
         # 检查特殊调用并提取其中的 GUID
@@ -373,7 +383,8 @@ def parse_node_cs(filepath):
                     method_body
                 )))
 
-        options.append((idx, target_guid, has_special, special_next_guid, fallback_guids))
+        options.append((idx, target_guid, has_special, special_next_guid, fallback_guids,
+                         behavior_values[idx - 1] if idx - 1 < len(behavior_values) else 0, False))
 
     # ------ 提取 OnEventEnter 中的跳转 (中转节点) ------
     event_enter_jumps = []
@@ -598,7 +609,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
     # 4. 查找不在总览列表中的节点（通过引用发现）
     all_mentioned_guids = set()
     for guid, info in nodes_info.items():
-        for _, target, _, _, _ in info['options']:
+        for _, target, _, _, _, _, _ in info.get('options', []):
             if target and target not in event_guids:
                 all_mentioned_guids.add(target)
         for _, target in info['event_enter_jumps']:
@@ -641,7 +652,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
     for guid in list(nodes_info.keys()):
         info = nodes_info[guid]
         new_options = []
-        for idx, target_guid, has_special, special_next_guid, fallback_guids in info.get('options', []):
+        for idx, target_guid, has_special, special_next_guid, fallback_guids, behavior, is_loop_entry in info.get('options', []):
             if not target_guid and fallback_guids and len(fallback_guids) >= 2:
                 # 创建虚拟中转节点
                 branch_id = f"__BRANCH__{guid}__opt{idx}__"
@@ -676,15 +687,17 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
                 # 添加到 guid_to_name
                 guid_to_name[normalize_guid(branch_id)] = branch_name
                 # 修改原选项指向虚拟节点
-                new_options.append((idx, normalized_branch_id, False, None, []))
+                new_options.append((idx, normalized_branch_id, False, None, [],
+                                     behavior, is_loop_entry))
             else:
-                new_options.append((idx, target_guid, has_special, special_next_guid, fallback_guids))
+                new_options.append((idx, target_guid, has_special, special_next_guid, fallback_guids,
+                                     behavior, is_loop_entry))
         info['options'] = new_options
 
     # ---- 检测多入口：计算每个节点的入度 ----
     has_incoming = set()
     for guid, info in nodes_info.items():
-        for _, target_guid, _, _, _ in info.get('options', []):
+        for _, target_guid, _, _, _, _, _ in info.get('options', []):
             if target_guid:
                 has_incoming.add(normalize_guid(target_guid))
         for _, target in info.get('event_enter_jumps', []):
@@ -721,7 +734,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
         multi_entry_node = f"__MULTI_ENTRY__{package_name}__"
         # 加入 nodes_info，用于布局计算
         nodes_info[multi_entry_node] = {
-            'options': [(i+1, g, False, None, []) for i, g in enumerate(alt_entries)],
+            'options': [(i+1, g, False, None, [], 0, False) for i, g in enumerate(alt_entries)],
             'event_enter_jumps': [],
             'special_calls': [],
             'enter_condition': '',
@@ -731,6 +744,19 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
         event_guids.insert(0, multi_entry_node)
         guid_to_name[multi_entry_node] = '总入口'
         print(f"  检测到 {len(alt_entries)} 个入口节点，已创建总入口包装器")
+
+    # ---- 选项文本前缀 ----
+    BEHAVIOR_NAMES = {1: '刚正', 2: '仁善', 3: '中庸', 4: '叛逆', 5: '唯我'}
+
+    def prefix_option_text(opt_text, behavior, is_loop_entry):
+        prefix = ''
+        if behavior in BEHAVIOR_NAMES:
+            prefix = BEHAVIOR_NAMES[behavior]
+        elif is_loop_entry:
+            prefix = '👁'
+        if prefix:
+            opt_text = f'（{prefix}）{opt_text}'
+        return opt_text
 
     # 6. 生成 Twee 内容
     lines = []
@@ -818,7 +844,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
 
         elif info['options']:
             # 普通选项
-            for idx, target_guid, has_special, special_next_guid, fallback_guids in info['options']:
+            for idx, target_guid, has_special, special_next_guid, fallback_guids, behavior, is_loop_entry in info['options']:
                 # 从 options 元组中直接获取特殊调用的目标 GUID
                 special_next = special_next_guid
 
@@ -838,6 +864,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
 
                 # 处理选项文本中的标签
                 opt_text = process_event_text(opt_text)
+                opt_text = prefix_option_text(opt_text, behavior, is_loop_entry)
 
                 if not opt_text:
                     opt_text = f"选项{idx}"
@@ -919,7 +946,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
                         target_event_name = target_loc.get('event_name', '') or target[:8]
                         extra_options.append(f"[[{target_event_name}->{target_name}]]")
             elif info['options']:
-                for idx, target_guid, has_special, special_next_guid, fallback_guids in info['options']:
+                for idx, target_guid, has_special, special_next_guid, fallback_guids, behavior, is_loop_entry in info['options']:
                     opt_idx = idx - 1
                     opt_text = ''
                     if loc and opt_idx < len(loc.get('options', [])):
@@ -927,6 +954,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
                     if not opt_text:
                         opt_text = f"选项{idx}"
                     opt_text = process_event_text(opt_text)
+                    opt_text = prefix_option_text(opt_text, behavior, is_loop_entry)
 
                     if target_guid:
                         target_name = resolve_target_node_name(target_guid, guid_to_name)
@@ -1024,7 +1052,7 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
             children_map.setdefault(pg, {})[cg] = True  # 用 dict 去重
 
     for guid, info in nodes_info.items():
-        for _, target_guid, _, _, _ in info.get('options', []):
+        for _, target_guid, _, _, _, _, _ in info.get('options', []):
             add_child(guid, target_guid)
         for _, target in info.get('event_enter_jumps', []):
             add_child(guid, target)
@@ -1090,6 +1118,17 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
         children_map_list[p] = [x for x in children_map_list[p] if x != c]
         if not children_map_list[p]:
             del children_map_list[p]
+        # 标记环入口节点指向环内的选项（用于 👁 图标）
+        # 例如 终点D-04 → D-05-01-01（入口边），而非 D-05-01-03 → 终点D-04（回环边）
+        cycle_nodes = _get_cycle_nodes(p, c, _pm)
+        if c in nodes_info:
+            for i, opt in enumerate(nodes_info[c].get('options', [])):
+                if len(opt) >= 2:
+                    target = normalize_guid(opt[1])
+                    if target in cycle_nodes and target != c:
+                        lst = list(opt)
+                        lst[-1] = True  # is_loop_entry = True
+                        nodes_info[c]['options'][i] = tuple(lst)
 
     if loop_candidates:
         skipped = len(loop_candidates) - len(confirmed_loops)
@@ -1176,7 +1215,7 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
         # 非多入口场景：取无入度的 event_guids 作为分支根
         has_incoming = set()
         for guid, info in nodes_info.items():
-            for _, target_guid, _, _, _ in info.get('options', []):
+            for _, target_guid, _, _, _, _, _ in info.get('options', []):
                 if target_guid:
                     has_incoming.add(normalize_guid(target_guid))
             for _, target in info.get('event_enter_jumps', []):
