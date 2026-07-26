@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>太吾绘卷 - 剧情集</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", "STSong", serif;
+            background: #1a1410;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+        .container {
+            background: linear-gradient(145deg, #2d231d 0%, #3a2c24 100%);
+            border: 1px solid #6b5240;
+            border-radius: 12px;
+            padding: 3rem 4rem;
+            box-shadow:
+                0 0 40px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(255, 255, 255, 0.06);
+            max-width: 600px;
+            width: 100%;
+        }
+        h1 {
+            color: #d4b594;
+            font-size: 1.8rem;
+            font-weight: 400;
+            text-align: center;
+            letter-spacing: 0.5em;
+            margin-bottom: 0.5rem;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+        }
+        .divider {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #6b5240, transparent);
+            margin: 1.2rem 0 2rem 0;
+        }
+        .story-list {
+            list-style: none;
+            padding: 0;
+        }
+        .story-list li {
+            border-bottom: 1px solid rgba(107, 82, 64, 0.35);
+            transition: background 0.2s;
+        }
+        .story-list li:last-child {
+            border-bottom: none;
+        }
+        .story-list a {
+            display: block;
+            padding: 1rem 1.2rem;
+            color: #c9b094;
+            text-decoration: none;
+            font-size: 1.15rem;
+            letter-spacing: 0.08em;
+            border-radius: 6px;
+            transition: all 0.25s ease;
+            position: relative;
+        }
+        .story-list a:hover {
+            background: rgba(212, 181, 148, 0.1);
+            color: #ecdcc9;
+            padding-left: 1.8rem;
+        }
+        .story-list a::before {
+            content: "◇ ";
+            color: #8a6e58;
+            font-size: 0.85em;
+        }
+        .story-list a:hover::before {
+            content: "◆ ";
+        }
+        .footer {
+            margin-top: 2rem;
+            text-align: center;
+            color: #5a4a3c;
+            font-size: 0.8rem;
+            letter-spacing: 0.2em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>剧情集</h1>
+        <div class="divider"></div>
+        <ul class="story-list">
+            <li><a href="TweeHtml/SectMainStoryRanshanAdventure2.html">然山-三宗比武</a></li>
+        </ul>
+        <div class="footer">太吾绘卷</div>
+    </div>
+</body>
+</html>
