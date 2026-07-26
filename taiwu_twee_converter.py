@@ -15,10 +15,10 @@ from pathlib import Path
 # ============================================================
 # 配置区
 # ============================================================
-DLL_OUTPUT_DIR = r"C:\4WorkSpace\ModSpace\TaiwuTwee\TaiwuEventDllOutput"
-LANGUAGE_DIR = r"C:\4WorkSpace\ModSpace\Event\EventLanguages"
-OUTPUT_DIR = r"C:\4WorkSpace\ModSpace\TaiwuTwee\twee_output"
-YAML_OVERRIDE_DIR = r"C:\4WorkSpace\ModSpace\TaiwuTwee\twee_overrides"
+DLL_OUTPUT_DIR = r"TaiwuEventDllOutput"
+LANGUAGE_DIR = r"C:\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Event\EventLanguages"
+OUTPUT_DIR = r"twee_output"
+YAML_OVERRIDE_DIR = r"twee_overrides"
 
 # 白名单标签：不做转义，直接替换
 # 格式: (pattern_regex, replacement)
