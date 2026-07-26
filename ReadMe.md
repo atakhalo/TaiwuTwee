@@ -3,6 +3,8 @@
 ## 概述
 将《太吾绘卷》的剧情文本导出为 `.twee` 文件，可使用 Twine https://twinery.org/ 进行查看
 
+效果见： https://atakhalo.github.io/TaiwuTwee/
+
 ## 展示
 总览
 ![总览](DocsImg/overview.jpg)
