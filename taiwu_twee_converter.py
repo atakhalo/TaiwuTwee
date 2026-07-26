@@ -1098,8 +1098,8 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
         print(f"  [布局] 移除了 {len(confirmed_loops)} 条回环节点关系")
 
     # ---- Pass 1: 线性分配 ----
-    index_of = {g: i for i, g in enumerate(event_guids)}
-    extra_nodes = [g for g in nodes_info if g not in index_of]
+    index_of = {normalize_guid(g): i for i, g in enumerate(event_guids)}
+    extra_nodes = [g for g in nodes_info if normalize_guid(g) not in index_of]
     print(f"  [布局] Pass1: 为 {len(event_guids)} 个主节点 + {len(extra_nodes)} 个额外节点分配基础位置")
 
     for i, guid in enumerate(event_guids):
@@ -1125,17 +1125,14 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
         ny = py + level_height
 
         if len(level_children) == 1:
-            # 单一子节点：线性继承，始终覆盖位置
+            # 单一子节点：线性继承
             c = level_children[0]
             positions[c] = f"{px},{ny}"
             child_claimed.add(c)
         else:
-            # 多分支：过滤已被其他父节点定位的子节点（先到先得）
-            unclaimed_children = [c for c in level_children if c not in child_claimed]
-            if not unclaimed_children:
-                return
-            spread = (len(unclaimed_children) - 1) * node_spacing // 2
-            for i, c in enumerate(unclaimed_children):
+            # 多分支子节点从父节点 X 处水平展开
+            spread = (len(level_children) - 1) * node_spacing // 2
+            for i, c in enumerate(level_children):
                 cx = px - spread + i * node_spacing
                 positions[c] = f"{cx},{ny}"
                 child_claimed.add(c)
