@@ -697,9 +697,14 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
     # ---- 检测多入口：计算每个节点的入度 ----
     has_incoming = set()
     for guid, info in nodes_info.items():
-        for _, target_guid, _, _, _, _, _ in info.get('options', []):
+        for _, target_guid, has_special, special_next_guid, fallback_guids, _, _ in info.get('options', []):
             if target_guid:
                 has_incoming.add(normalize_guid(target_guid))
+            elif fallback_guids:
+                for fb in fallback_guids:
+                    has_incoming.add(normalize_guid(fb))
+            elif has_special and special_next_guid:
+                has_incoming.add(normalize_guid(special_next_guid))
         for _, target in info.get('event_enter_jumps', []):
             if target:
                 has_incoming.add(normalize_guid(target))
@@ -758,6 +763,11 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
             opt_text = f'（{prefix}）{opt_text}'
         return opt_text
 
+    def _make_cross_package_option(full_guid, entry_name):
+        """生成跨包跳转选项文本，指向总入口"""
+        text = f"事件后续不在本故事中，请回到故事总入口重新选择事件。（后续guid为{full_guid}）"
+        return f"[[{text}->{entry_name}]]"
+
     # 6. 生成 Twee 内容
     lines = []
 
@@ -790,7 +800,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
     written_nodes = set()
     for guid in event_guids:
         if guid not in nodes_info:
-            _write_placeholder_node(lines, guid, localization, guid_to_name, layout_positions)
+            _write_placeholder_node(lines, guid, localization, guid_to_name, layout_positions, entry_name)
             written_nodes.add(guid)
             continue
 
@@ -836,11 +846,13 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
                 lines.append("")
             for condition_text, target in info['event_enter_jumps']:
                 if target:
-                    target_name = resolve_target_node_name(target, guid_to_name)
-                    # 查找目标节点的 EventName 作为选项文本
-                    target_loc = localization.get(normalize_guid(target), {})
-                    target_event_name = target_loc.get('event_name', '') or target[:8]
-                    options_output.append(f"[[{target_event_name}->{target_name}]]")
+                    if normalize_guid(target) in guid_to_name:
+                        target_name = resolve_target_node_name(target, guid_to_name)
+                        target_loc = localization.get(normalize_guid(target), {})
+                        target_event_name = target_loc.get('event_name', '') or target[:8]
+                        options_output.append(f"[[{target_event_name}->{target_name}]]")
+                    else:
+                        options_output.append(_make_cross_package_option(target, entry_name))
 
         elif info['options']:
             # 普通选项
@@ -875,36 +887,37 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
                     effective_target = special_next
 
                 if effective_target:
-                    target_name = resolve_target_node_name(effective_target, guid_to_name)
-                    if has_special and special_next:
-                        if '较艺' in opt_text or '比武' in opt_text:
-                            options_output.append(f"[[{opt_text}->{target_name}]]")
+                    if normalize_guid(effective_target) in guid_to_name:
+                        target_name = resolve_target_node_name(effective_target, guid_to_name)
+                        if has_special and special_next:
+                            if '较艺' in opt_text or '比武' in opt_text:
+                                options_output.append(f"[[{opt_text}->{target_name}]]")
+                            else:
+                                options_output.append(f"[[{opt_text}（触发外部事件，如战斗、较艺）->{target_name}]]")
                         else:
-                            options_output.append(f"[[{opt_text}（进入较艺）->{target_name}]]")
+                            options_output.append(f"[[{opt_text}->{target_name}]]")
                     else:
-                        options_output.append(f"[[{opt_text}->{target_name}]]")
+                        options_output.append(_make_cross_package_option(effective_target, entry_name))
                 elif fallback_guids and len(fallback_guids) == 1:
-                    # 单分支：直接作为普通选项
-                    fb_name = resolve_target_node_name(fallback_guids[0], guid_to_name)
-                    options_output.append(f"[[{opt_text}->{fb_name}]]")
+                    if normalize_guid(fallback_guids[0]) in guid_to_name:
+                        fb_name = resolve_target_node_name(fallback_guids[0], guid_to_name)
+                        options_output.append(f"[[{opt_text}->{fb_name}]]")
+                    else:
+                        options_output.append(_make_cross_package_option(fallback_guids[0], entry_name))
                 elif fallback_guids and len(fallback_guids) >= 2:
                     # 多分支：应该已被虚拟中转节点处理，若未处理则直接取第一个
-                    fb_name = resolve_target_node_name(fallback_guids[0], guid_to_name)
-                    options_output.append(f"[[{opt_text}->{fb_name}]]")
+                    if normalize_guid(fallback_guids[0]) in guid_to_name:
+                        fb_name = resolve_target_node_name(fallback_guids[0], guid_to_name)
+                        options_output.append(f"[[{opt_text}->{fb_name}]]")
+                    else:
+                        options_output.append(_make_cross_package_option(fallback_guids[0], entry_name))
                 else:
                     # 没有目标 GUID 的选项（如 EscOption 等）
-                    options_output.append(f"[[{opt_text}->END]]")
+                    options_output.append(f"[[{opt_text}(事件结束，请回到故事总入口重新选择事件)->{entry_name}]]")
 
-        # 如果没有任何选项，添加一个继续按钮到下一个节点
+        # 如果没有任何选项，添加回到总入口的选项
         if not options_output:
-            # 尝试找下一个节点
-            current_idx = event_guids.index(guid) if guid in event_guids else -1
-            if current_idx >= 0 and current_idx + 1 < len(event_guids):
-                next_guid = event_guids[current_idx + 1]
-                next_name = resolve_target_node_name(next_guid, guid_to_name)
-                options_output.append(f"[[继续->{next_name}]]")
-            else:
-                options_output.append("[[END]]")
+            options_output.append(f"[[事件结束，请回到故事总入口重新选择事件->{entry_name}]]")
 
         # 写选项
         for opt_line in options_output:
@@ -941,10 +954,13 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
             if info['event_enter_jumps']:
                 for condition_text, target in info['event_enter_jumps']:
                     if target:
-                        target_name = resolve_target_node_name(target, guid_to_name)
-                        target_loc = localization.get(normalize_guid(target), {})
-                        target_event_name = target_loc.get('event_name', '') or target[:8]
-                        extra_options.append(f"[[{target_event_name}->{target_name}]]")
+                        if normalize_guid(target) in guid_to_name:
+                            target_name = resolve_target_node_name(target, guid_to_name)
+                            target_loc = localization.get(normalize_guid(target), {})
+                            target_event_name = target_loc.get('event_name', '') or target[:8]
+                            extra_options.append(f"[[{target_event_name}->{target_name}]]")
+                        else:
+                            extra_options.append(_make_cross_package_option(target, entry_name))
             elif info['options']:
                 for idx, target_guid, has_special, special_next_guid, fallback_guids, behavior, is_loop_entry in info['options']:
                     opt_idx = idx - 1
@@ -957,16 +973,19 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
                     opt_text = prefix_option_text(opt_text, behavior, is_loop_entry)
 
                     if target_guid:
-                        target_name = resolve_target_node_name(target_guid, guid_to_name)
-                        extra_options.append(f"[[{opt_text}->{target_name}]]")
+                        if normalize_guid(target_guid) in guid_to_name:
+                            target_name = resolve_target_node_name(target_guid, guid_to_name)
+                            extra_options.append(f"[[{opt_text}->{target_name}]]")
+                        else:
+                            extra_options.append(_make_cross_package_option(target_guid, entry_name))
                     else:
-                        extra_options.append(f"[[{opt_text}->END]]")
+                        extra_options.append(f"[[{opt_text}(事件结束，请回到故事总入口重新选择事件)->{entry_name}]]")
 
             if extra_options:
                 for opt_line in extra_options:
                     lines.append(opt_line)
             else:
-                lines.append("[[继续->END]]")
+                lines.append(f"[[事件结束，请回到故事总入口重新选择事件->{entry_name}]]")
 
             lines.append("")
             lines.append("")
@@ -1003,7 +1022,7 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
     return '\n'.join(lines)
 
 
-def _write_placeholder_node(lines, guid, localization, guid_to_name, layout_positions):
+def _write_placeholder_node(lines, guid, localization, guid_to_name, layout_positions, entry_name='Start'):
     """为找不到CS文件的节点写占位符"""
     loc = localization.get(guid, {})
     node_name = guid_to_name.get(guid, f"node_{guid[:8]}")
@@ -1017,7 +1036,7 @@ def _write_placeholder_node(lines, guid, localization, guid_to_name, layout_posi
             lines.append(processed)
             lines.append("")
 
-    lines.append("[[继续->END]]")
+    lines.append(f"[[事件结束，请回到故事总入口重新选择事件->{entry_name}]]")
     lines.append("")
     lines.append("")
 
@@ -1052,8 +1071,11 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
             children_map.setdefault(pg, {})[cg] = True  # 用 dict 去重
 
     for guid, info in nodes_info.items():
-        for _, target_guid, _, _, _, _, _ in info.get('options', []):
+        for _, target_guid, _, _, fallback_guids, _, _ in info.get('options', []):
             add_child(guid, target_guid)
+            if not target_guid and fallback_guids:
+                for fb in fallback_guids:
+                    add_child(guid, fb)
         for _, target in info.get('event_enter_jumps', []):
             add_child(guid, target)
 
@@ -1215,9 +1237,14 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
         # 非多入口场景：取无入度的 event_guids 作为分支根
         has_incoming = set()
         for guid, info in nodes_info.items():
-            for _, target_guid, _, _, _, _, _ in info.get('options', []):
+            for _, target_guid, has_special, special_next_guid, fallback_guids, _, _ in info.get('options', []):
                 if target_guid:
                     has_incoming.add(normalize_guid(target_guid))
+                elif fallback_guids:
+                    for fb in fallback_guids:
+                        has_incoming.add(normalize_guid(fb))
+                elif has_special and special_next_guid:
+                    has_incoming.add(normalize_guid(special_next_guid))
             for _, target in info.get('event_enter_jumps', []):
                 if target:
                     has_incoming.add(normalize_guid(target))
