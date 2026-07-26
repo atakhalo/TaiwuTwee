@@ -1,0 +1,8 @@
+graph:
+  - node:
+    guid: 3c35af6d-5492-4951-a4fd-b4152c70d996
+    options:
+      - text: 较艺失败
+        guid: ae473b6c-e35f-4d00-937b-faf6d94ae452
+      - text: 较艺胜利
+        guid: 8f8b9c2d-f7f7-4048-8e56-879e5a634ed6

@@ -1,0 +1,2 @@
+python taiwu_twee_converter.py "Taiwu_EventPackage_SectMainStoryRanshanAdventure2"
+pause
