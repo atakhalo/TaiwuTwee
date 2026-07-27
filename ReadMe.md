@@ -30,6 +30,13 @@ https://github.com/dnSpyEx/dnSpy
 4. 切到反编译页，指定 dnSpy 路径，点击反编译
 5. 切到导出Twee页，点击导出即可
 
+## 关于标签文本
+1. 游戏中动态的文本，比如太吾姓名、门派掌门姓名等，在文本中是标签形式
+2. 可以在 whitelist_tags 将某些标签固定替换为 自定义文本
+3. 如：
+	1. `(r'<Character\s+key=RoleTaiwu\s+str=Name\s*/>', '太吾茄'),` 
+	2. 表示替换 `<Character key=RoleTaiwu str=Name />`为 太吾茄
+
 ## 文档
 [管理器GUI](./Docs/管理器GUI.md)
 [太吾绘卷剧情提取](./Docs/太吾绘卷剧情提取.md)
