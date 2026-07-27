@@ -13,27 +13,23 @@
 ![可选选项](DocsImg/option1.jpg)
 立场选项
 ![立场选项](DocsImg/option2.jpg)
+界面
+![界面](DocsImg/gui.jpg)
+
 
 ## 使用
-前置
-需要先将 剧情dll反编译成cs
-1. 可以使用 dnspy 导出
-	1. `"你的路径\dnSpy.Console.exe" "C:\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Event\EventLib\Taiwu_EventPackage_SectMainStoryRanshanAdventure2.dll" -o "TaiwuEventDllOutput\Taiwu_EventPackage_SectMainStoryRanshanAdventure2"`
-2. 批量导出(较久)
-	1. `"你的路径\dnSpy.Console.exe" -r "C:\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Event\EventLib\" -o "TaiwuEventDllOutput"`
+前置： 
+需准备反编译工具 dnSpy
+https://github.com/dnSpyEx/dnSpy
+需有python运行环境
 
-开始使用
-导出 然山-三宗比武
-`python taiwu_twee_converter.py Taiwu_EventPackage_SectMainStoryRanshanAdventure2`
+使用
+1. 运行 runGui.bat
+2. 选择游戏目录，通常默认即可
+3. 切到目标选择页 选择你要导出的事件包（可多选）
+4. 切到反编译页，指定 dnSpy 路径，点击反编译
+5. 切到导出Twee页，点击导出即可
 
-`python taiwu_twee_converter.py <文件名>`
-1. 不指定文件名则全部导出
-2. `--output`  `-o` 指定 输出路径, 默认 twee_output
-3. `--dll-dir` 指定 dll 导出的cs目录，默认 TaiwuEventDllOutput
-3. `--lang-dir` 指定 事件文本本地化目录
-	1. 默认 C:\Program Files (x86)\Steam\steamapps\common\The Scroll Of Taiwu\Event\EventLanguages
-4. `--override-dir` 指定 yaml目录。
-	1. yaml 可手动指定节点关系，通常不需要，详见文档[太吾绘卷剧情提取](./Docs/太吾绘卷剧情提取.md)）
-
-
-
+## 文档
+[管理器GUI](./Docs/管理器GUI.md)
+[太吾绘卷剧情提取](./Docs/太吾绘卷剧情提取.md)
