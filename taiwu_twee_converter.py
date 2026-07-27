@@ -1362,24 +1362,47 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
 # 入口
 # ============================================================
 
+def _find_cs_dir(base_dir, pkg_name):
+    """
+    查找反编译 CS 文件实际所在目录。
+    dnSpy 有时会在输出目录内再创建一层同名子目录。
+    返回 (overview_file_path, cs_dir) 或 (None, None)。
+    """
+    # 扁平结构：  base_dir/pkg_name/pkg_name.cs
+    flat_dir = os.path.join(base_dir, pkg_name)
+    flat_cs = os.path.join(flat_dir, f"{pkg_name}.cs")
+    if os.path.exists(flat_cs):
+        return flat_cs, flat_dir
+
+    # 嵌套结构：  base_dir/pkg_name/pkg_name/pkg_name.cs
+    nested_dir = os.path.join(flat_dir, pkg_name)
+    nested_cs = os.path.join(nested_dir, f"{pkg_name}.cs")
+    if os.path.exists(nested_cs):
+        return nested_cs, nested_dir
+
+    return None, None
+
+
 def convert_single(package_name):
     """转换单个事件包"""
-    dll_dir = os.path.join(DLL_OUTPUT_DIR, package_name)
-    if not os.path.exists(dll_dir):
-        print(f"[错误] 找不到 DLL 输出目录: {dll_dir}")
+    overview_path, dll_dir = _find_cs_dir(DLL_OUTPUT_DIR, package_name)
+    if not dll_dir:
+        print(f"[错误] 找不到反编译输出: {DLL_OUTPUT_DIR}\\{package_name}")
         return False
 
-    # 查找本地化文件
+    # 查找本地化文件（精确匹配包名，避免 Taiwu_EventPackage_SectMainStoryRanshan
+    # 错误匹配到 Taiwu_EventPackage_SectMainStoryRanshanAdventure1...）
     lang_file = None
+    expected_cn = f"{package_name}_Language_CN.txt"
     for fname in os.listdir(LANGUAGE_DIR):
-        if fname.startswith(package_name) and fname.endswith('_Language_CN.txt'):
+        if fname == expected_cn:
             lang_file = os.path.join(LANGUAGE_DIR, fname)
             break
 
     if not lang_file:
-        print(f"[警告] 找不到 CN 本地化文件，尝试其他...")
+        print(f"[警告] 找不到 CN 本地化文件，尝试其他语言...")
         for fname in os.listdir(LANGUAGE_DIR):
-            if fname.startswith(package_name) and fname.endswith('.txt'):
+            if fname.startswith(package_name + '_Language_') and fname.endswith('.txt'):
                 lang_file = os.path.join(LANGUAGE_DIR, fname)
                 break
 
@@ -1413,9 +1436,9 @@ def convert_all():
     for item in os.listdir(DLL_OUTPUT_DIR):
         item_path = os.path.join(DLL_OUTPUT_DIR, item)
         if os.path.isdir(item_path) and item != 'TaiwuTwee':
-            # 检查是否有总览 CS 文件
-            overview = os.path.join(item_path, f"{item}.cs")
-            if os.path.exists(overview):
+            # 检查是否有总览 CS 文件（兼容嵌套目录）
+            overview, _ = _find_cs_dir(DLL_OUTPUT_DIR, item)
+            if overview:
                 print(f"\n处理: {item}")
                 if convert_single(item):
                     success += 1
@@ -1453,6 +1476,7 @@ if __name__ == '__main__':
     os.makedirs(YAML_OVERRIDE_DIR, exist_ok=True)
 
     if args.package:
-        convert_single(args.package)
+        success = convert_single(args.package)
+        sys.exit(0 if success else 1)
     else:
         convert_all()
