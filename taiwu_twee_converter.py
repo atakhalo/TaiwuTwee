@@ -1145,7 +1145,7 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
         cycle_nodes = _get_cycle_nodes(p, c, _pm)
         if c in nodes_info:
             for i, opt in enumerate(nodes_info[c].get('options', [])):
-                if len(opt) >= 2:
+                if len(opt) >= 2 and opt[1] is not None:
                     target = normalize_guid(opt[1])
                     if target in cycle_nodes and target != c:
                         lst = list(opt)
@@ -1306,7 +1306,7 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
     total_resolved = 0
 
     for y in sorted(level_groups.keys()):
-        max_iter = 50  # 安全上限
+        max_iter = 100  # 安全上限
         for _iter in range(max_iter):
             # 读取当前层级所有节点的实时 X 坐标
             current_level = []
@@ -1326,10 +1326,8 @@ def calculate_layout(event_guids, nodes_info, guid_to_name, overrides=None):
                     curr_branch_root = find_branch_root(curr_guid, parent_map, branch_roots_set)
                     prev_branch_root = find_branch_root(prev_guid, parent_map, branch_roots_set)
                     if curr_branch_root in branch_roots_set and curr_branch_root != prev_branch_root:
-                        # 不同分支的节点重叠 → 分支推挤有效
-                        br_idx = branch_roots.index(curr_branch_root)
-                        for j in range(br_idx, len(branch_roots)):
-                            shift_branch(branch_roots[j], min_gap, positions, parent_map)
+                        # 不同分支的节点重叠 → 仅偏移冲突分支自身，不级联右侧所有分支
+                        shift_branch(curr_branch_root, min_gap, positions, parent_map)
                         total_resolved += 1
                         conflicts = True
                         break
