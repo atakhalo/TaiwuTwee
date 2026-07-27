@@ -20,12 +20,8 @@ LANGUAGE_DIR = r"C:\Program Files (x86)\Steam\steamapps\common\The Scroll Of Tai
 OUTPUT_DIR = r"twee_output"
 YAML_OVERRIDE_DIR = r"twee_overrides"
 
-# 白名单标签：不做转义，直接替换
-# 格式: (pattern_regex, replacement)
-WHITELIST_TAGS = [
-    # <Character key=RoleTaiwu str=Name /> → 太吾茄
-    (r'<Character\s+key=RoleTaiwu\s+str=Name\s*/>', '太吾茄'),
-]
+# 白名单标签（从单独文件导入）
+from whitelist_tags import WHITELIST_TAGS
 
 # ============================================================
 # 工具函数
@@ -836,84 +832,84 @@ def convert_event_package(package_name, dll_dir, lang_file, overrides=None):
                 target_name = resolve_target_node_name(opt['target_guid'], guid_to_name)
                 text = opt['text']
                 options_output.append(f"[[{text}->{target_name}]]")
-
-        elif info['event_enter_jumps']:
-            # 中转节点：EventHelper.ToEvent 作为选项
-            # 从解析结果中获取判断依据
-            display_condition = info.get('enter_condition', '')
-            if display_condition:
-                lines.append(f"（根据 {display_condition} 判断）")
-                lines.append("")
-            for condition_text, target in info['event_enter_jumps']:
-                if target:
-                    if normalize_guid(target) in guid_to_name:
-                        target_name = resolve_target_node_name(target, guid_to_name)
-                        target_loc = localization.get(normalize_guid(target), {})
-                        target_event_name = target_loc.get('event_name', '') or target[:8]
-                        options_output.append(f"[[{target_event_name}->{target_name}]]")
-                    else:
-                        options_output.append(_make_cross_package_option(target, entry_name))
-
-        elif info['options']:
-            # 普通选项
-            for idx, target_guid, has_special, special_next_guid, fallback_guids, behavior, is_loop_entry in info['options']:
-                # 从 options 元组中直接获取特殊调用的目标 GUID
-                special_next = special_next_guid
-
-                # 选项文本
-                opt_idx = idx - 1  # 0-based
-                opt_text = ''
-                if loc and opt_idx < len(loc.get('options', [])):
-                    opt_text = loc['options'][opt_idx]
-
-                # 虚拟总入口节点：用目标节点的 EventName 作为选项文本
-                if not opt_text and guid == multi_entry_node and target_guid:
-                    target_loc = localization.get(normalize_guid(target_guid), {})
-                    opt_text = target_loc.get('event_name', '') or target_guid[:8]
-
-                if not opt_text:
-                    opt_text = f"选项{idx}"
-
-                # 处理选项文本中的标签
-                opt_text = process_event_text(opt_text)
-                opt_text = prefix_option_text(opt_text, behavior, is_loop_entry)
-
-                if not opt_text:
-                    opt_text = f"选项{idx}"
-
-                # 确定目标 GUID：优先用 OnOptionSelect 返回值，其次用特殊调用的参数
-                effective_target = target_guid
-                if not effective_target and has_special and special_next:
-                    effective_target = special_next
-
-                if effective_target:
-                    if normalize_guid(effective_target) in guid_to_name:
-                        target_name = resolve_target_node_name(effective_target, guid_to_name)
-                        if has_special and special_next:
-                            if '较艺' in opt_text or '比武' in opt_text:
-                                options_output.append(f"[[{opt_text}->{target_name}]]")
-                            else:
-                                options_output.append(f"[[{opt_text}（触发外部事件，如战斗、较艺）->{target_name}]]")
+        else:
+            if info['event_enter_jumps']:
+                # 中转节点：EventHelper.ToEvent 作为选项
+                # 从解析结果中获取判断依据
+                display_condition = info.get('enter_condition', '')
+                if display_condition:
+                    lines.append(f"（根据 {display_condition} 判断）")
+                    lines.append("")
+                for condition_text, target in info['event_enter_jumps']:
+                    if target:
+                        if normalize_guid(target) in guid_to_name:
+                            target_name = resolve_target_node_name(target, guid_to_name)
+                            target_loc = localization.get(normalize_guid(target), {})
+                            target_event_name = target_loc.get('event_name', '') or target[:8]
+                            options_output.append(f"[[{target_event_name}->{target_name}]]")
                         else:
-                            options_output.append(f"[[{opt_text}->{target_name}]]")
+                            options_output.append(_make_cross_package_option(target, entry_name))
+
+            if info['options']:
+                # 普通选项
+                for idx, target_guid, has_special, special_next_guid, fallback_guids, behavior, is_loop_entry in info['options']:
+                    # 从 options 元组中直接获取特殊调用的目标 GUID
+                    special_next = special_next_guid
+
+                    # 选项文本
+                    opt_idx = idx - 1  # 0-based
+                    opt_text = ''
+                    if loc and opt_idx < len(loc.get('options', [])):
+                        opt_text = loc['options'][opt_idx]
+
+                    # 虚拟总入口节点：用目标节点的 EventName 作为选项文本
+                    if not opt_text and guid == multi_entry_node and target_guid:
+                        target_loc = localization.get(normalize_guid(target_guid), {})
+                        opt_text = target_loc.get('event_name', '') or target_guid[:8]
+
+                    if not opt_text:
+                        opt_text = f"选项{idx}"
+
+                    # 处理选项文本中的标签
+                    opt_text = process_event_text(opt_text)
+                    opt_text = prefix_option_text(opt_text, behavior, is_loop_entry)
+
+                    if not opt_text:
+                        opt_text = f"选项{idx}"
+
+                    # 确定目标 GUID：优先用 OnOptionSelect 返回值，其次用特殊调用的参数
+                    effective_target = target_guid
+                    if not effective_target and has_special and special_next:
+                        effective_target = special_next
+
+                    if effective_target:
+                        if normalize_guid(effective_target) in guid_to_name:
+                            target_name = resolve_target_node_name(effective_target, guid_to_name)
+                            if has_special and special_next:
+                                if '较艺' in opt_text or '比武' in opt_text:
+                                    options_output.append(f"[[{opt_text}->{target_name}]]")
+                                else:
+                                    options_output.append(f"[[{opt_text}（触发外部事件，如战斗、较艺）->{target_name}]]")
+                            else:
+                                options_output.append(f"[[{opt_text}->{target_name}]]")
+                        else:
+                            options_output.append(_make_cross_package_option(effective_target, entry_name))
+                    elif fallback_guids and len(fallback_guids) == 1:
+                        if normalize_guid(fallback_guids[0]) in guid_to_name:
+                            fb_name = resolve_target_node_name(fallback_guids[0], guid_to_name)
+                            options_output.append(f"[[{opt_text}->{fb_name}]]")
+                        else:
+                            options_output.append(_make_cross_package_option(fallback_guids[0], entry_name))
+                    elif fallback_guids and len(fallback_guids) >= 2:
+                        # 多分支：应该已被虚拟中转节点处理，若未处理则直接取第一个
+                        if normalize_guid(fallback_guids[0]) in guid_to_name:
+                            fb_name = resolve_target_node_name(fallback_guids[0], guid_to_name)
+                            options_output.append(f"[[{opt_text}->{fb_name}]]")
+                        else:
+                            options_output.append(_make_cross_package_option(fallback_guids[0], entry_name))
                     else:
-                        options_output.append(_make_cross_package_option(effective_target, entry_name))
-                elif fallback_guids and len(fallback_guids) == 1:
-                    if normalize_guid(fallback_guids[0]) in guid_to_name:
-                        fb_name = resolve_target_node_name(fallback_guids[0], guid_to_name)
-                        options_output.append(f"[[{opt_text}->{fb_name}]]")
-                    else:
-                        options_output.append(_make_cross_package_option(fallback_guids[0], entry_name))
-                elif fallback_guids and len(fallback_guids) >= 2:
-                    # 多分支：应该已被虚拟中转节点处理，若未处理则直接取第一个
-                    if normalize_guid(fallback_guids[0]) in guid_to_name:
-                        fb_name = resolve_target_node_name(fallback_guids[0], guid_to_name)
-                        options_output.append(f"[[{opt_text}->{fb_name}]]")
-                    else:
-                        options_output.append(_make_cross_package_option(fallback_guids[0], entry_name))
-                else:
-                    # 没有目标 GUID 的选项（如 EscOption 等）
-                    options_output.append(f"[[{opt_text}(事件结束，请回到故事总入口重新选择事件)->{entry_name}]]")
+                        # 没有目标 GUID 的选项（如 EscOption 等）
+                        options_output.append(f"[[{opt_text}(事件结束，请回到故事总入口重新选择事件)->{entry_name}]]")
 
         # 如果没有任何选项，添加回到总入口的选项
         if not options_output:
